@@ -71,7 +71,7 @@ const SERVICES = [
   { name: 'Armado de bicicleta', minutes: 90, hours: [15] },
 ];
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DIRECT_URL || process.env.DATABASE_URL;
 if (!databaseUrl) {
   throw new Error('DATABASE_URL is required to seed.');
 }

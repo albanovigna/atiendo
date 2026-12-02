@@ -1,8 +1,9 @@
 'use client';
 
 import { FormEvent, useEffect, useRef, useState } from 'react';
+import { ServerWakeBanner, useServerWake } from '@/components/server-wake';
 import { SiteHeader } from '@/components/site-header';
-import { api } from '@/lib/api';
+import { api, isWakingError } from '@/lib/api';
 
 type ChatMessage = {
   id: string;
@@ -34,6 +35,7 @@ export default function DemoPage() {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
+  const waking = useServerWake();
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -69,7 +71,13 @@ export default function DemoPage() {
       window.sessionStorage.setItem(STORAGE_KEY, created.id);
       setConversation(created);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No pude abrir el chat.');
+      setError(
+        isWakingError(caught)
+          ? 'El servidor está despertando. Esperá un minuto y volvé a empezar.'
+          : caught instanceof Error
+            ? caught.message
+            : 'No pude abrir el chat.',
+      );
     }
   }
 
@@ -85,7 +93,13 @@ export default function DemoPage() {
       });
       setConversation(result.conversation);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No pude enviar el mensaje.');
+      setError(
+        isWakingError(caught)
+          ? 'El servidor está despertando. Esperá un minuto y volvé a enviar.'
+          : caught instanceof Error
+            ? caught.message
+            : 'No pude enviar el mensaje.',
+      );
       setDraft(content);
     } finally {
       setSending(false);
@@ -98,6 +112,7 @@ export default function DemoPage() {
   return (
     <main className="flex min-h-screen flex-col">
       <SiteHeader />
+      <ServerWakeBanner waking={waking} />
       <section className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-4 pb-6">
         <div className="mb-4">
           <h1 className="serif text-3xl font-medium">Bicicletería Sur</h1>

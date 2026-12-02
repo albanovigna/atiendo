@@ -16,17 +16,30 @@ export const INBOUND_ROUTING_KEY = 'message';
 export const EVENTS_EXCHANGE = 'atiendo.events';
 export const EVENTS_QUEUE = 'atiendo.events.audit';
 
+type QueueHandler = (message: ConsumeMessage, channel: Channel) => Promise<void>;
+
 @Injectable()
 export class RabbitConnection implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RabbitConnection.name);
+  private readonly consumers: { queue: string; handler: QueueHandler }[] = [];
   private connection: ChannelModel | null = null;
   private publishChannel: Channel | null = null;
   private closing = false;
   private connected = false;
+  private failures = 0;
 
   constructor(@Inject(APP_CONFIG) private readonly config: AppConfig) {}
 
+  /** Register before the connection loop starts. One AMQP connection serves every consumer. */
+  addConsumer(queue: string, handler: QueueHandler): void {
+    this.consumers.push({ queue, handler });
+  }
+
   async onModuleInit(): Promise<void> {
+    if (!this.config.rabbitmqUrl) {
+      this.logger.warn('RABBITMQ_URL vacío. El chat responde en el request, sin cola.');
+      return;
+    }
     void this.maintain();
   }
 
@@ -49,42 +62,46 @@ export class RabbitConnection implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async consume(queue: string, handler: (message: ConsumeMessage, channel: Channel) => Promise<void>): Promise<void> {
-    const channel = await this.openChannel();
-    await channel.prefetch(4);
-    await channel.consume(queue, (message) => {
-      if (!message) return;
-      void handler(message, channel).catch((error: unknown) => {
-        this.logger.error(`Consumer failed: ${errorText(error)}`);
-      });
-    });
-  }
-
   private async maintain(): Promise<void> {
     while (!this.closing) {
       try {
         await this.connect();
+        this.failures = 0;
         await new Promise<void>((resolve) => {
-          this.connection?.on('close', () => resolve());
-          this.connection?.on('error', () => resolve());
+          this.connection?.once('close', () => resolve());
+          this.connection?.once('error', () => resolve());
         });
       } catch (error) {
-        this.logger.warn(`RabbitMQ no disponible: ${errorText(error)}`);
+        this.failures += 1;
+        this.logger.warn(`RabbitMQ no disponible (intento ${this.failures}): ${errorText(error)}`);
       }
       this.connected = false;
       this.publishChannel = null;
-      if (!this.closing) await sleep(2000);
+      const previous = this.connection;
+      this.connection = null;
+      await previous?.close().catch(() => undefined);
+      if (!this.closing) await sleep(Math.min(30_000, 2_000 * Math.max(this.failures, 1)));
     }
   }
 
   private async connect(): Promise<void> {
     const connection = await amqp.connect(this.config.rabbitmqUrl);
     this.connection = connection;
-    const channel = await connection.createChannel();
-    await this.assertTopology(channel);
-    this.publishChannel = channel;
+    const setup = await connection.createChannel();
+    await this.assertTopology(setup);
+    this.publishChannel = setup;
+    const consumerChannel = await connection.createChannel();
+    await consumerChannel.prefetch(1);
+    for (const consumer of this.consumers) {
+      await consumerChannel.consume(consumer.queue, (message) => {
+        if (!message) return;
+        void consumer.handler(message, consumerChannel).catch((error: unknown) => {
+          this.logger.error(`Consumer failed: ${errorText(error)}`);
+        });
+      });
+    }
     this.connected = true;
-    this.logger.log('RabbitMQ conectado');
+    this.logger.log(`RabbitMQ conectado (${this.consumers.length} consumidores, 1 conexión)`);
   }
 
   private async assertTopology(channel: Channel): Promise<void> {
@@ -114,14 +131,6 @@ export class RabbitConnection implements OnModuleInit, OnModuleDestroy {
     throw new QueueUnavailableError();
   }
 
-  private async openChannel(): Promise<Channel> {
-    const started = Date.now();
-    while (Date.now() - started < 15000) {
-      if (this.connection) return this.connection.createChannel();
-      await sleep(200);
-    }
-    throw new QueueUnavailableError();
-  }
 }
 
 @Injectable()
@@ -153,24 +162,18 @@ export class RabbitEventBus extends EventBus {
 }
 
 @Injectable()
-export class InboundMessageConsumer implements OnModuleInit {
+export class InboundMessageConsumer {
   private readonly logger = new Logger(InboundMessageConsumer.name);
 
   constructor(
-    private readonly rabbit: RabbitConnection,
+    rabbit: RabbitConnection,
     private readonly processor: ProcessInboundMessageUseCase,
-  ) {}
-
-  async onModuleInit(): Promise<void> {
-    try {
-      await this.rabbit.consume(INBOUND_QUEUE, (message, channel) => this.handle(message, channel));
-      await this.rabbit.consume(EVENTS_QUEUE, async (message, channel) => {
-        this.logger.log(`Evento ${message.content.toString()}`);
-        channel.ack(message);
-      });
-    } catch (error) {
-      this.logger.error(`No pude suscribirme a las colas: ${errorText(error)}`);
-    }
+  ) {
+    rabbit.addConsumer(INBOUND_QUEUE, (message, channel) => this.handle(message, channel));
+    rabbit.addConsumer(EVENTS_QUEUE, async (message, channel) => {
+      this.logger.log(`Evento ${message.content.toString()}`);
+      channel.ack(message);
+    });
   }
 
   private async handle(message: ConsumeMessage, channel: Channel): Promise<void> {

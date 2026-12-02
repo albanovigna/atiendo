@@ -6,7 +6,12 @@ import { APP_CONFIG, type AppConfig } from '../config/env.js';
 @Injectable()
 export class PrismaService extends PrismaClient implements OnModuleInit, OnModuleDestroy {
   constructor(@Inject(APP_CONFIG) config: AppConfig) {
-    const adapter = new PrismaPg({ connectionString: config.databaseUrl });
+    const adapter = new PrismaPg({
+      connectionString: config.databaseUrl,
+      max: 3,
+      connectionTimeoutMillis: 20_000,
+      idleTimeoutMillis: 10_000,
+    });
     super({ adapter });
   }
 

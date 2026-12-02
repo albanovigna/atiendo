@@ -4,7 +4,7 @@ import { Customer } from '../../domain/identity/customer.js';
 import type { Channel } from '../../domain/identity/customer.js';
 import { Clock } from '../ports/clock.js';
 import { IdGenerator } from '../ports/id-generator.js';
-import { InboundQueue } from '../ports/inbound-queue.js';
+import { InboundQueue, QueueUnavailableError } from '../ports/inbound-queue.js';
 import {
   BusinessRepository,
   ConversationRepository,
@@ -155,7 +155,10 @@ export class ReceiveCustomerMessageUseCase {
     private readonly clock: Clock,
   ) {}
 
-  async execute(conversationId: string, content: string): Promise<{ accepted: boolean; reason?: string }> {
+  async execute(
+    conversationId: string,
+    content: string,
+  ): Promise<{ accepted: boolean; reason?: string; queued?: boolean; messageId?: string }> {
     const conversation = await this.conversations.findById(conversationId);
     if (!conversation) throw new Error('conversation_not_found');
     if (conversation.status === 'closed') {
@@ -187,10 +190,13 @@ export class ReceiveCustomerMessageUseCase {
         messageId: message.id,
       });
     } catch (error) {
+      if (error instanceof QueueUnavailableError) {
+        return { accepted: true, queued: false, messageId: message.id };
+      }
       await this.conversations.deleteMessage(message.id);
       throw error;
     }
-    return { accepted: true };
+    return { accepted: true, queued: true, messageId: message.id };
   }
 }
 

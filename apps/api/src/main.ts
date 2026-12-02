@@ -15,7 +15,7 @@ async function bootstrap(): Promise<void> {
     origin: config.corsOrigin.split(',').map((origin) => origin.trim()),
   });
   app.enableShutdownHooks();
-  await app.listen(config.port);
+  await app.listen(config.port, '0.0.0.0');
   Logger.log(`Atiendo API en :${config.port} con LLM ${config.llm.mode}`, 'Bootstrap');
 }
 

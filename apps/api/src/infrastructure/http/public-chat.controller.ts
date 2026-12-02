@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Inject, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Logger, Param, Post } from '@nestjs/common';
 import { z } from 'zod';
 import {
   GetConversationUseCase,
   ReceiveCustomerMessageUseCase,
   StartConversationUseCase,
 } from '../../application/conversations/conversation.use-cases.js';
+import { ProcessInboundMessageUseCase } from '../../application/conversations/process-inbound.use-case.js';
 import { BusinessRepository } from '../../application/ports/repositories.js';
 import { APP_CONFIG, type AppConfig } from '../config/env.js';
 
@@ -18,12 +19,15 @@ const messageSchema = z.object({
 
 @Controller('public')
 export class PublicChatController {
+  private readonly logger = new Logger(PublicChatController.name);
+
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
     private readonly businesses: BusinessRepository,
     private readonly start: StartConversationUseCase,
     private readonly conversation: GetConversationUseCase,
     private readonly receive: ReceiveCustomerMessageUseCase,
+    private readonly processor: ProcessInboundMessageUseCase,
   ) {}
 
   @Get('businesses/:slug')
@@ -57,6 +61,10 @@ export class PublicChatController {
   async postMessage(@Param('id') id: string, @Body() body: unknown) {
     const input = messageSchema.parse(body);
     const result = await this.receive.execute(id, input.content);
+    if (result.queued === false && result.messageId) {
+      this.logger.warn(`RabbitMQ no disponible. Proceso ${result.messageId} en el request.`);
+      await this.processor.execute(id, result.messageId);
+    }
     const conversation = await this.conversation.execute(id);
     return { ...result, conversation };
   }

@@ -1,4 +1,4 @@
-import { Controller, Get, Inject, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Inject } from '@nestjs/common';
 import { APP_CONFIG, type AppConfig } from '../config/env.js';
 import { RabbitConnection } from '../messaging/rabbitmq.js';
 import { PrismaService } from '../persistence/prisma.service.js';
@@ -14,11 +14,10 @@ export class HealthController {
   @Get('health')
   async health() {
     await this.prisma.$queryRaw`SELECT 1`;
-    if (!this.rabbit.isConnected()) {
-      throw new ServiceUnavailableException('RabbitMQ todavía no está conectado.');
-    }
+    const rabbit = this.rabbit.isConnected() ? 'up' : 'down';
     return {
       status: 'ok',
+      rabbit,
       llm: this.config.llm.mode,
       model: this.config.llm.mode === 'openai' ? this.config.llm.model : 'fake',
     };

@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { ServerWakeBanner, useServerWake } from '@/components/server-wake';
 import { SiteHeader } from '@/components/site-header';
 
 const links = [
@@ -14,9 +15,11 @@ const links = [
 
 export default function PanelLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const waking = useServerWake();
   return (
     <div className="min-h-screen">
       <SiteHeader panel />
+      <ServerWakeBanner waking={waking} />
       <div className="mx-auto grid max-w-6xl gap-6 px-4 pb-12 md:grid-cols-[200px_1fr] md:px-8">
         <nav className="flex gap-2 overflow-x-auto md:flex-col">
           {links.map(([href, label]) => {

@@ -1,0 +1,38 @@
+# Render Blueprint for the Atiendo API.
+# Albano creates the Render, Neon and CloudAMQP accounts and pastes the URLs.
+# Values marked sync: false are secrets or per-account URLs. Do not put them here.
+# Step by step: docs/DEPLOY.md
+services:
+  - type: web
+    name: atiendo-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: corepack enable && corepack prepare pnpm@10.24.0 --activate && pnpm install --frozen-lockfile --prod=false && pnpm --filter api prisma:generate && pnpm --filter api build
+    startCommand: sh apps/api/render-start.sh
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22.14.0"
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: RABBITMQ_URL
+        sync: false
+      - key: OWNER_API_KEY
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DEMO_BUSINESS_SLUG
+        value: bicicleteria-sur
+      - key: LLM_PROVIDER
+        value: auto
+      - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        value: https://api.openai.com/v1
+      - key: LLM_MODEL
+        value: gpt-4o-mini

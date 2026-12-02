@@ -104,7 +104,17 @@ Try this in the demo, then refresh the panel:
 
 The order and the appointment show up under Pedidos and Turnos. Cancelling an order puts the stock back. A handed-off conversation stops calling the agent; the panel can reply as the shop.
 
-The owner key is `demo-owner-key`. The browser never sees it: the Next.js server adds `x-owner-key` when it proxies `/api/backend/owner/*`. This is a local demo credential, not authentication.
+The local owner key is `demo-owner-key`. The browser never sees it: the Next.js server adds `x-owner-key` when it proxies `/api/backend/owner/*`. This is a local demo credential, not authentication. Production requires `OWNER_API_KEY` as a secret of at least 16 characters and will not fall back to the demo value.
+
+## Demo online
+
+Placeholder until the first deploy. The public URLs will look like this:
+
+- Chat: `https://<project>.vercel.app/demo`
+- Panel: `https://<project>.vercel.app/panel`
+- API health: `https://<service>.onrender.com/health`
+
+The free API sleeps when idle. The demo chat shows a “despertando el servidor” notice while it wakes. Account setup, env vars, and limits are in [docs/DEPLOY.md](docs/DEPLOY.md) (Spanish).
 
 ### Without Docker
 
