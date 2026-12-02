@@ -1,0 +1,25 @@
+{
+  "name": "atiendo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "AI agent that answers customers of small businesses in Argentina: stock, orders, and appointments.",
+  "packageManager": "pnpm@10.24.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
+    "test": "turbo test",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "prettier": "^3.6.2",
+    "turbo": "^2.11.13"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["@prisma/engines", "prisma", "esbuild"]
+  }
+}
