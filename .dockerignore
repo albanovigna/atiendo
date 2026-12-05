@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+**/.next
+**/dist
+.git
+apps/api/src/generated
+**/*.spec.ts
+coverage
+.turbo
+.env
+.env.*
+!.env.example

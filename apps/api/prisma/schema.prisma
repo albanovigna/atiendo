@@ -1,0 +1,186 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Business {
+  id            String             @id @db.Uuid
+  name          String
+  slug          String             @unique
+  description   String
+  city          String
+  address       String
+  timezone      String
+  createdAt     DateTime           @default(now())
+  products      Product[]
+  customers     Customer[]
+  conversations Conversation[]
+  orders        Order[]
+  appointments  Appointment[]
+  slots         AppointmentSlot[]
+}
+
+model Product {
+  id           String      @id @db.Uuid
+  businessId   String      @db.Uuid
+  name         String
+  description  String
+  sku          String
+  priceAmount  Int
+  currency     String      @default("ARS")
+  stock        Int
+  active       Boolean     @default(true)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+  business     Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+
+  @@unique([businessId, sku])
+  @@index([businessId, active])
+}
+
+model Customer {
+  id            String         @id @db.Uuid
+  businessId    String         @db.Uuid
+  name          String
+  phone         String?
+  email         String?
+  channel       Channel
+  externalId    String?
+  createdAt     DateTime       @default(now())
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  conversations Conversation[]
+  orders        Order[]
+  appointments  Appointment[]
+
+  @@unique([businessId, channel, externalId])
+  @@index([businessId])
+}
+
+model Conversation {
+  id           String             @id @db.Uuid
+  businessId   String             @db.Uuid
+  customerId   String             @db.Uuid
+  channel      Channel
+  status       ConversationStatus @default(open)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  business     Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer     Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  messages     Message[]
+
+  @@index([businessId, updatedAt])
+}
+
+model Message {
+  id             String      @id @db.Uuid
+  conversationId String      @db.Uuid
+  role           MessageRole
+  content        String
+  internal       Boolean     @default(false)
+  toolName       String?
+  toolCallId     String?
+  toolCalls      Json?
+  position       Int
+  createdAt      DateTime    @default(now())
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, position])
+  @@index([conversationId, position])
+}
+
+model Order {
+  id              String      @id @db.Uuid
+  businessId      String      @db.Uuid
+  customerId      String      @db.Uuid
+  conversationId  String?     @db.Uuid
+  sourceMessageId String?     @unique @db.Uuid
+  status          OrderStatus @default(pending)
+  currency        String      @default("ARS")
+  notes           String?
+  createdAt       DateTime    @default(now())
+  business        Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer        Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  items           OrderItem[]
+
+  @@index([businessId, createdAt])
+}
+
+model OrderItem {
+  id              String  @id @db.Uuid
+  orderId         String  @db.Uuid
+  productId       String  @db.Uuid
+  productName     String
+  sku             String
+  quantity        Int
+  unitPriceAmount Int
+  order           Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product         Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+}
+
+model AppointmentSlot {
+  id           String        @id @db.Uuid
+  businessId   String        @db.Uuid
+  serviceName  String
+  startsAt     DateTime
+  endsAt       DateTime
+  capacity     Int
+  bookedCount  Int           @default(0)
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@index([businessId, startsAt])
+}
+
+model Appointment {
+  id              String            @id @db.Uuid
+  businessId      String            @db.Uuid
+  customerId      String            @db.Uuid
+  conversationId  String?           @db.Uuid
+  sourceMessageId String?           @unique @db.Uuid
+  slotId          String            @db.Uuid
+  serviceName     String
+  startsAt        DateTime
+  endsAt          DateTime
+  status          AppointmentStatus @default(booked)
+  notes           String?
+  createdAt       DateTime          @default(now())
+  business        Business          @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer        Customer          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  slot            AppointmentSlot   @relation(fields: [slotId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, startsAt])
+}
+
+enum Channel {
+  web
+  whatsapp
+}
+
+enum ConversationStatus {
+  open
+  handed_off
+  closed
+}
+
+enum MessageRole {
+  customer
+  assistant
+  tool
+}
+
+enum OrderStatus {
+  pending
+  confirmed
+  cancelled
+}
+
+enum AppointmentStatus {
+  booked
+  cancelled
+}

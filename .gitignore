@@ -151,6 +151,9 @@ vite.config.ts.timestamp-*
 # Turbo Repo (https://turborepo.dev/)
 .turbo
 
+# Prisma client (generated)
+apps/api/src/generated
+
 # Nx (https://nx.dev/)
 .nx/cache
 .nx/workspace-data
